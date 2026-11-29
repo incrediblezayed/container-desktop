@@ -109,7 +109,7 @@ public struct ProjectController: Sendable {
         var down: [ContainerSummary] = []
         for c in current.services where !c.isRunning && !c.isOneOff
             && current.requiredCondition(for: c.displayName) != .completedSuccessfully {
-            if await exitCode(c) == 0 { continue } // a setup job that finished
+            if current.isSetupJob(c), await exitCode(c) == 0 { continue } // a setup job that finished
             down.append(c)
         }
         guard !down.isEmpty else { return }

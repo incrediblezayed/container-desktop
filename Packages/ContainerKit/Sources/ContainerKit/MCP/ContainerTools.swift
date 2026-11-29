@@ -358,10 +358,12 @@ private struct Toolbox: Sendable {
         let name: String
         let services: [ContainerSummary]
         var initJobs = Set<String>()
+        var setupJobs = Set<String>()
         switch target {
         case .project(let project):
             name = project.name
             initJobs = Set(project.services.map(\.displayName).filter { project.requiredCondition(for: $0) == .completedSuccessfully })
+            setupJobs = Set(project.services.filter(project.isSetupJob).map(\.id))
             services = project.services
             if project.needsSocktainer, !Socktainer.isRunning(socketPath: controller.socketPath) {
                 problem("Socktainer isn't running. Services find each other by name through it, so lookups fail.",
@@ -387,7 +389,8 @@ private struct Toolbox: Sendable {
             if !c.isRunning {
                 let exitCode = await controller.exitCode(c)
                 if let exitCode { entry["exit_code"] = .from(exitCode) }
-                if exitCode == 0 || (exitCode == nil && initJobs.contains(c.displayName)) {
+                let setupJob = c.isOneOff || initJobs.contains(c.displayName) || setupJobs.contains(c.id)
+                if setupJob && (exitCode == 0 || (exitCode == nil && initJobs.contains(c.displayName))) {
                     entry["state"] = "finished"
                 } else if !c.isOneOff {
                     let how = exitCode.map { "exited with code \($0)" } ?? c.state.rawValue

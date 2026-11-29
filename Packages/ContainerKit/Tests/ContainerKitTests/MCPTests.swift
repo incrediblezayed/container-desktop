@@ -173,8 +173,10 @@ private func toolCall(_ name: String, _ arguments: String = "{}", id: Int = 9) -
     #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/call","params":{"name":"\#(name)","arguments":\#(arguments)}}"#
 }
 
-private func server(_ engine: FakeEngine, readOnly: Bool = false) -> MCPServer {
-    let controller = ProjectController(engine: engine, socketPath: noSocket, settleTime: .zero)
+private func server(_ engine: FakeEngine, readOnly: Bool = false,
+                    exitCode: (@Sendable (ContainerSummary) async -> Int?)? = nil) -> MCPServer {
+    var controller = ProjectController(engine: engine, socketPath: noSocket, settleTime: .zero)
+    if let exitCode { controller.exitCode = exitCode }
     return MCPServer(info: .init(name: "container-desktop", version: "test", instructions: ContainerTools.serverInstructions),
                      tools: ContainerTools.all(controller: controller, readOnly: readOnly))
 }
@@ -358,6 +360,18 @@ private func server(_ engine: FakeEngine, readOnly: Bool = false) -> MCPServer {
         let problems = (report["problems"]?.arrayValue ?? []).compactMap { $0["problem"]?.stringValue }
         #expect(problems.count == 1)
         #expect(problems.first?.contains("Volume shop_pg (/data) has 2 filesystem errors") == true)
+    }
+
+    @Test func stoppedServerWithExitZeroIsNotFinished() async throws {
+        // `docker stop` also exits with 0; only setup jobs count as finished.
+        let engine = FakeEngine([svc("db", health: healthy), svc("init")])
+        let s = server(engine, exitCode: { _ in 0 })
+        let response = try #require(await call(s, toolCall("diagnose", #"{"project":"shop"}"#)))
+        let report = try #require(response["result"]?["structuredContent"]?["reports"]?.arrayValue?.first)
+        #expect(report["ok"] == false)
+        let states = Dictionary(uniqueKeysWithValues: (report["services"]?.arrayValue ?? []).compactMap { e in
+            e["name"]?.stringValue.map { ($0, e["state"]?.stringValue ?? "") } })
+        #expect(states == ["db": "stopped", "init": "finished"])
     }
 
     @Test func startingAContainerThatDiesIsReportedAsAnError() async throws {

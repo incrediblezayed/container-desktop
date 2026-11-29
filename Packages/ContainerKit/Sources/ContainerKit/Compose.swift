@@ -159,6 +159,17 @@ public struct ComposeProject: Identifiable, Hashable, Sendable {
         return stages
     }
 
+    /// A service meant to run once and exit (bucket setup, migrations), as opposed to a server.
+    /// Exit code 0 can't tell them apart: a server that was stopped also exits with 0.
+    public func isSetupJob(_ c: ContainerSummary) -> Bool {
+        if c.isOneOff { return true }
+        switch requiredCondition(for: c.displayName) {
+        case .completedSuccessfully: return true
+        case .healthy, .started, .other: return false
+        case nil: return c.ports.isEmpty && c.healthCheck == nil
+        }
+    }
+
     /// The strongest condition any service waits on for `service`.
     public func requiredCondition(for service: String) -> ComposeDependency.Condition? {
         let conditions = services.flatMap(\.composeDependencies).filter { $0.service == service }.map(\.condition)
