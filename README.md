@@ -114,6 +114,18 @@ Container Desktop will **manage Socktainer for you**, much as Docker Desktop man
 - [ ] A version check, because Socktainer pins an exact `container` release
 - [x] Group containers by Compose project using `com.docker.compose.*` labels
 
+### Running a Compose stack: what differs from Docker
+
+These come from running real stacks on Apple's runtime 1.7.1 with Socktainer 1.6.1:
+
+- **Run Socktainer with `--volume-sync=fsync`.** The default, `nosync`, can lose writes, and corrupt a database volume, when a container VM is killed ([socktainer#550](https://github.com/socktainer/socktainer/issues/550)). Back up before repairing a volume: Socktainer 1.6.1 reformats a Postgres volume that contains `/lost+found` ([socktainer#551](https://github.com/socktainer/socktainer/pull/551)).
+- **Every service is its own VM, with 1 GiB by default.** Set `mem_limit` per service. BuildKit runs in its own 1 GiB VM too, which is too small for large Node builds. Create a bigger builder with `docker buildx create --name big --driver docker-container --driver-opt memory=4g --bootstrap` and build with `BUILDX_BUILDER=big`.
+- **Bind mounts keep host ownership and modes.** A host file with mode `0600` is unreadable to a container user other than its owner (Docker Desktop's file sharing hides this). Use a `0644` copy, or run the service as your uid.
+- **A container gets a new IP every time it starts.** Anything that derives its identity from the IP (Erlang node names, for example) needs its state on a `tmpfs`. Compose `tmpfs:` works on Socktainer's main branch; release 1.6.1 drops it silently.
+- **Stop crash-looping services quickly, and keep few networks.** Two NAT networks can end up sharing a kernel bridge, and then one network's teardown breaks the other ([apple/container#2051](https://github.com/apple/container/issues/2051), fixed in macOS 27.3). Once that happens, orphaned `vmenet` interfaces pile up (`ifconfig | grep -c ^vmenet`). Past about a hundred the network stops working, and only a reboot clears it.
+- **A missing image fails as `401 Unauthorized ... no credentials found`**, not as Docker's "repository does not exist". Check that the image still exists before suspecting credentials.
+- `host.docker.internal` (with `extra_hosts: host-gateway`) reaches services on the Mac, as with Docker.
+
 When something should be fixed in Socktainer itself, we fix it upstream, following [its contribution guidelines](https://github.com/socktainer/socktainer#contributing-).
 
 ## Architecture

@@ -168,7 +168,7 @@ struct SystemView: View {
                         .buttonStyle(.link).font(.caption)
                 }
             } footer: {
-                Text("Updating the runtime keeps your images, volumes and containers. Socktainer updates through Homebrew: `brew upgrade socktainer`.")
+                Text("Updating the runtime keeps your images, volumes and containers. Update Socktainer with `brew upgrade socktainer`, or install the newer .pkg from its releases page if you installed it that way.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             SwiftUI.Section("Usage") {
